@@ -1,0 +1,63 @@
+name: Build ChessOverlayAndroid APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ChessOverlayAndroid_0.4_build_candidate.zip"
+      - ".github/workflows/android.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Extract project
+        run: |
+          mkdir -p "$RUNNER_TEMP/project"
+          unzip -q "$GITHUB_WORKSPACE/ChessOverlayAndroid_0.4_build_candidate.zip" -d "$RUNNER_TEMP/project"
+
+      - name: Check project files
+        run: |
+          ls -la "$RUNNER_TEMP/project"
+          test -d "$RUNNER_TEMP/project/work_v3/app"
+
+      - name: Build Stockfish ARM64
+        working-directory: ${{ runner.temp }}/project/work_v3
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash tools/build_stockfish_arm64.sh
+
+      - name: Build APK
+        working-directory: ${{ runner.temp }}/project/work_v3
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChessOverlayAndroid-debug
+          path: ${{ runner.temp }}/project/work_v3/app/build/outputs/apk/debug/app-debug.apk
