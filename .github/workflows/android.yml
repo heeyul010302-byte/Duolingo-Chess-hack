@@ -1,4 +1,3 @@
-
 name: Build ChessOverlayAndroid APK
 
 on:
@@ -55,6 +54,12 @@ jobs:
         run: |
           ls -la "$RUNNER_TEMP/project"
           test -d "$RUNNER_TEMP/project/work_v3/app"
+
+      - name: Fix Kotlin log viewer error
+        working-directory: ${{ runner.temp }}/project/work_v3
+        run: |
+          sed -i 's/textIsSelectable = true/setTextIsSelectable(true)/g' \
+            app/src/main/java/com/example/chessoverlay/LogActivity.kt
 
       - name: Build Stockfish ARM64
         working-directory: ${{ runner.temp }}/project/work_v3
