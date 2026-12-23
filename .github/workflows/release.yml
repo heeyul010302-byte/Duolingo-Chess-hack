@@ -108,23 +108,35 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           bash tools/build_stockfish_arm64.sh
 
+      - name: Clean old APK outputs before build
+        working-directory: ${{ runner.temp }}/project/work_v3
+        run: |
+          rm -rf app/build/outputs
+
       - name: Build signed APK
         working-directory: ${{ runner.temp }}/project/work_v3
         run: |
           gradle --no-daemon :app:assembleDebug
 
-      - name: Verify APK signature and app version before publishing
+      - name: Verify freshly built APK signature and app version before publishing
         shell: bash
         run: |
           set -euo pipefail
-          APK="$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug/app-debug.apk"
+          APK_DIR="$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug"
+          mapfile -t APKS < <(find "$APK_DIR" -type f -name '*.apk' -print)
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one freshly built debug APK; found ${#APKS[@]}."
+            printf '%s\n' "${APKS[@]}"
+            exit 1
+          fi
+          APK="${APKS[0]}"
           test -s "$APK"
 
           EXPECTED="$(cat "$RUNNER_TEMP/expected-signing-cert.sha256")"
           ACTUAL="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')"
 
           if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "::error::Built APK was signed with the wrong certificate. Refusing to publish."
+            echo "::error::Fresh APK was signed with the wrong certificate. Refusing to publish."
             echo "Expected: $EXPECTED"
             echo "Actual:   $ACTUAL"
             exit 1
@@ -138,6 +150,9 @@ jobs:
             exit 1
           }
 
+          mkdir -p "$RUNNER_TEMP/verified"
+          cp "$APK" "$RUNNER_TEMP/verified/chess-overlay.apk"
+          echo "Fresh APK: $APK"
           echo "APK signature verified: $ACTUAL"
           echo "APK package and version verified: com.example.chessoverlay $GITHUB_REF_NAME"
 
@@ -146,8 +161,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
-          cp "$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug/app-debug.apk" \
-            release/chess-overlay.apk
+          cp "$RUNNER_TEMP/verified/chess-overlay.apk" release/chess-overlay.apk
           cd release
           sha256sum chess-overlay.apk > chess-overlay.apk.sha256
 
