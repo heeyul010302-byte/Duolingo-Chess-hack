@@ -1,0 +1,42 @@
+name: Compare v11 and v12 APK signatures
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          packages: build-tools;35.0.0
+
+      - name: Download released APKs
+        run: |
+          mkdir -p apks
+          curl -fL "https://github.com/heeyul010302-byte/Duolingo-Chess-hack/releases/download/v11/chess-overlay.apk" -o apks/v11.apk
+          curl -fL "https://github.com/heeyul010302-byte/Duolingo-Chess-hack/releases/download/v12/chess-overlay.apk" -o apks/v12.apk
+
+      - name: Compare signing certificates and package versions
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          echo "===== v11 signing certificate ====="
+          "$APKSIGNER" verify --print-certs apks/v11.apk
+          echo "===== v12 signing certificate ====="
+          "$APKSIGNER" verify --print-certs apks/v12.apk
+          echo "===== v11 package/version ====="
+          "$AAPT" dump badging apks/v11.apk | head -n 1
+          echo "===== v12 package/version ====="
+          "$AAPT" dump badging apks/v12.apk | head -n 1
