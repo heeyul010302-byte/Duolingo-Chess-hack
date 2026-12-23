@@ -1,0 +1,115 @@
+name: Publish Chess Overlay Update
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_DEBUG_KEYSTORE_BASE64: \${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" \
+                     "build-tools;35.0.0" \
+                     "ndk;27.2.12479018"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Restore stable Android debug signing key
+        shell: bash
+        run: |
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::Add ANDROID_DEBUG_KEYSTORE_BASE64 in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          test -s "$HOME/.android/debug.keystore"
+
+      - name: Extract project
+        run: |
+          mkdir -p "$RUNNER_TEMP/project"
+          unzip -q "$GITHUB_WORKSPACE/ChessOverlayAndroid_0.4_build_candidate.zip" \
+            -d "$RUNNER_TEMP/project"
+          test -d "$RUNNER_TEMP/project/work_v3/app"
+
+      - name: Inject updater and release version
+        shell: bash
+        run: |
+          VERSION_CODE="\${GITHUB_REF_NAME#v}"
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::Release tag must be v followed by a numeric versionCode, for example v10."
+            exit 1
+          fi
+          cp "$GITHUB_WORKSPACE/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt" \
+            "$RUNNER_TEMP/project/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt"
+          export APP_VERSION_CODE="$VERSION_CODE"
+          export APP_VERSION_NAME="$GITHUB_REF_NAME"
+          python3 "$GITHUB_WORKSPACE/.github/updater/patch_project.py" \
+            "$RUNNER_TEMP/project/work_v3"
+
+      - name: Fix Kotlin log viewer error
+        working-directory: \${{ runner.temp }}/project/work_v3
+        run: |
+          sed -i 's/textIsSelectable = true/setTextIsSelectable(true)/g' \
+            app/src/main/java/com/example/chessoverlay/LogActivity.kt
+
+      - name: Build Stockfish ARM64
+        working-directory: \${{ runner.temp }}/project/work_v3
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash tools/build_stockfish_arm64.sh
+
+      - name: Build signed APK
+        working-directory: \${{ runner.temp }}/project/work_v3
+        run: |
+          gradle --no-daemon :app:assembleDebug
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          mkdir -p release
+          cp "$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug/app-debug.apk" \
+            release/chess-overlay.apk
+          cd release
+          sha256sum chess-overlay.apk > chess-overlay.apk.sha256
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: \${{ github.ref_name }}
+          name: Chess Overlay \${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            release/chess-overlay.apk
+            release/chess-overlay.apk.sha256
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
