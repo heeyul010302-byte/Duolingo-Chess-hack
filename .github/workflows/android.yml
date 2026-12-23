@@ -82,6 +82,14 @@ jobs:
           ls -la "$RUNNER_TEMP/project"
           test -d "$RUNNER_TEMP/project/work_v3/app"
 
+      - name: Inspect Gradle signing configuration
+        working-directory: ${{ runner.temp }}/project/work_v3
+        run: |
+          echo "--- app/build.gradle.kts ---"
+          sed -n '1,260p' app/build.gradle.kts
+          echo "--- settings and signing references ---"
+          grep -RniE 'signingConfig|signingConfigs|storeFile|keyAlias|applicationVariants|outputFileName' app --include='*.gradle' --include='*.gradle.kts' || true
+
       - name: Inject in-app updater into ZIP project
         run: |
           cp "$GITHUB_WORKSPACE/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt" \
