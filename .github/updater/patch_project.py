@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import os
+import re
 import sys
 
 def replace_once(text, old, new, label):
@@ -20,11 +22,28 @@ def patch(root):
             raise RuntimeError(f"Required updater/build file missing: {p}")
 
     g = gradle.read_text()
-    if "versionCode = 9" in g:
-        g = g.replace("versionCode = 9", "versionCode = 10", 1)
-        g = g.replace('versionName = "0.8-duolingo-ui"', 'versionName = "0.9-auto-update"', 1)
-    elif "versionCode = 10" not in g:
-        raise RuntimeError("Unexpected versionCode; refusing to guess")
+    code_match = re.search(r"(?m)^(\s*versionCode\s*=\s*)(\d+)", g)
+    if not code_match:
+        raise RuntimeError("Could not find a numeric versionCode; refusing to guess")
+    current_code = int(code_match.group(2))
+    target_code = int(os.environ.get("APP_VERSION_CODE", str(current_code + 1)))
+    if target_code < current_code:
+        raise RuntimeError(f"Target versionCode {target_code} is older than project versionCode {current_code}")
+    g = re.sub(
+        r"(?m)^(\s*versionCode\s*=\s*)\d+",
+        lambda match: match.group(1) + str(target_code),
+        g,
+        count=1,
+    )
+    target_name = os.environ.get("APP_VERSION_NAME", "0.9-auto-update")
+    if not re.search(r'(?m)^\s*versionName\s*=\s*"[^"]*"', g):
+        raise RuntimeError("Could not find versionName; refusing to guess")
+    g = re.sub(
+        r'(?m)^(\s*versionName\s*=\s*)"[^"]*"',
+        lambda match: match.group(1) + '"' + target_name.replace('"', "") + '"',
+        g,
+        count=1,
+    )
     if 'implementation("androidx.core:core:1.15.0")' not in g:
         g = replace_once(g,
             '    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")',
