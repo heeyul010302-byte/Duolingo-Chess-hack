@@ -70,6 +70,16 @@ def patch(root):
         </provider>
 '''
         m = replace_once(m, "    </application>", provider + "    </application>", "FileProvider")
+    # Set the launcher/install display name without changing the package ID.
+    app_tag = re.search(r"<application\\b[^>]*>", m, flags=re.DOTALL)
+    if not app_tag:
+        raise RuntimeError("Could not find the application tag to set the app display name")
+    tag = app_tag.group(0)
+    if re.search(r'\\bandroid:label\\s*=', tag):
+        tag = re.sub(r'\\bandroid:label\\s*=\\s*("[^"]*"|\\'[^\\']*\\')', 'android:label="듀오링고 체스 핵"', tag, count=1)
+    else:
+        tag = tag[:-1] + ' android:label="듀오링고 체스 핵">'
+    m = m[:app_tag.start()] + tag + m[app_tag.end():]
     manifest.write_text(m)
 
     xml = app / "src/main/res/xml/file_paths.xml"
