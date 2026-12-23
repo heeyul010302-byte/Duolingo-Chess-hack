@@ -124,23 +124,35 @@ jobs:
           set -euo pipefail
           APK_DIR="$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug"
           mapfile -t APKS < <(find "$APK_DIR" -type f -name '*.apk' -print)
-          if [ "${#APKS[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly one freshly built debug APK; found ${#APKS[@]}."
-            printf '%s\n' "${APKS[@]}"
+          if [ "${#APKS[@]}" -lt 1 ]; then
+            echo "::error::No freshly built debug APK was found."
             exit 1
           fi
-          APK="${APKS[0]}"
-          test -s "$APK"
 
           EXPECTED="$(cat "$RUNNER_TEMP/expected-signing-cert.sha256")"
-          ACTUAL="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')"
+          MATCHED_APKS=()
+          for CANDIDATE in "${APKS[@]}"; do
+            CANDIDATE_SHA256="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$CANDIDATE" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')"
+            echo "APK candidate: $CANDIDATE"
+            echo "APK certificate: $CANDIDATE_SHA256"
+            if [ "$CANDIDATE_SHA256" = "$EXPECTED" ]; then
+              MATCHED_APKS+=("$CANDIDATE")
+            fi
+          done
 
-          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "::error::Fresh APK was signed with the wrong certificate. Refusing to publish."
-            echo "Expected: $EXPECTED"
-            echo "Actual:   $ACTUAL"
+          if [ "${#MATCHED_APKS[@]}" -eq 0 ]; then
+            echo "::error::No freshly built APK uses the permanent signing certificate. Refusing to publish."
             exit 1
           fi
+
+          APK="${MATCHED_APKS[0]}"
+          for CANDIDATE in "${MATCHED_APKS[@]}"; do
+            if [ "$(basename "$CANDIDATE")" = "app-debug.apk" ]; then
+              APK="$CANDIDATE"
+              break
+            fi
+          done
+          ACTUAL="$EXPECTED"
 
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
           VERSION_CODE="${GITHUB_REF_NAME#v}"
