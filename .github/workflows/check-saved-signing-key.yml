@@ -1,0 +1,31 @@
+name: Check saved Android signing key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fingerprint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Restore signing key and print certificate fingerprint
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 is missing."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > signing.keystore
+          echo "===== GitHub Secret certificate fingerprint ====="
+          keytool -list -v -keystore signing.keystore -storepass android -alias androiddebugkey | grep -E 'Owner:|Issuer:|SHA256:'
