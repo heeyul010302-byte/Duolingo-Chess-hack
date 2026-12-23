@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+      EXPECTED_SIGNING_CERT_SHA256: "154da9999c9a3810ae583bfcd66a296067518c0140baf32aa52597fa5fa5a4ac"
 
     steps:
       - name: Checkout tagged source
@@ -44,16 +45,29 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Restore stable Android debug signing key
+      - name: Restore and verify permanent Android signing key
         shell: bash
         run: |
+          set -euo pipefail
           if [ -z "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
-            echo "::error::Add ANDROID_DEBUG_KEYSTORE_BASE64 in Settings > Secrets and variables > Actions."
+            echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 is missing."
             exit 1
           fi
+
           mkdir -p "$HOME/.android"
           printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
           test -s "$HOME/.android/debug.keystore"
+
+          KEY_SHA256="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F'SHA256: ' '/SHA256:/{gsub(":","",$2); print tolower($2); exit}')"
+          if [ "$KEY_SHA256" != "$EXPECTED_SIGNING_CERT_SHA256" ]; then
+            echo "::error::Signing keystore fingerprint mismatch. Refusing to build or publish."
+            echo "Expected: $EXPECTED_SIGNING_CERT_SHA256"
+            echo "Actual:   $KEY_SHA256"
+            exit 1
+          fi
+
+          echo "Verified permanent signing certificate: $KEY_SHA256"
+          echo "$KEY_SHA256" > "$RUNNER_TEMP/expected-signing-cert.sha256"
 
       - name: Extract project
         run: |
@@ -67,9 +81,14 @@ jobs:
         run: |
           VERSION_CODE="${GITHUB_REF_NAME#v}"
           if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
-            echo "::error::Release tag must be v followed by a numeric versionCode, for example v10."
+            echo "::error::Release tag must be v followed by a numeric versionCode, for example v13."
             exit 1
           fi
+          if [ "$VERSION_CODE" -lt 13 ]; then
+            echo "::error::Versions below v13 are retired. New releases must start at v13."
+            exit 1
+          fi
+
           cp "$GITHUB_WORKSPACE/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt" \
             "$RUNNER_TEMP/project/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt"
           export APP_VERSION_CODE="$VERSION_CODE"
@@ -94,9 +113,38 @@ jobs:
         run: |
           gradle --no-daemon :app:assembleDebug
 
+      - name: Verify APK signature and app version before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+
+          EXPECTED="$(cat "$RUNNER_TEMP/expected-signing-cert.sha256")"
+          ACTUAL="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')"
+
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::Built APK was signed with the wrong certificate. Refusing to publish."
+            echo "Expected: $EXPECTED"
+            echo "Actual:   $ACTUAL"
+            exit 1
+          fi
+
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          VERSION_CODE="${GITHUB_REF_NAME#v}"
+          echo "$BADGING" | grep -F "package: name='com.example.chessoverlay' versionCode='$VERSION_CODE' versionName='$GITHUB_REF_NAME'" >/dev/null || {
+            echo "::error::APK package or version does not match the release tag."
+            echo "$BADGING" | head -n 1
+            exit 1
+          }
+
+          echo "APK signature verified: $ACTUAL"
+          echo "APK package and version verified: com.example.chessoverlay $GITHUB_REF_NAME"
+
       - name: Prepare release assets
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p release
           cp "$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug/app-debug.apk" \
             release/chess-overlay.apk
