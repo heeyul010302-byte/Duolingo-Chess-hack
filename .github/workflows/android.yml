@@ -101,22 +101,34 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           bash tools/build_stockfish_arm64.sh
 
+      - name: Clean old APK outputs before build
+        working-directory: ${{ runner.temp }}/project/work_v3
+        run: |
+          rm -rf app/build/outputs
+
       - name: Build APK
         working-directory: ${{ runner.temp }}/project/work_v3
         run: |
           gradle --no-daemon :app:assembleDebug
 
-      - name: Verify APK signature before uploading
+      - name: Verify freshly built APK signature before uploading
         shell: bash
         run: |
           set -euo pipefail
-          APK="$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug/app-debug.apk"
+          APK_DIR="$RUNNER_TEMP/project/work_v3/app/build/outputs/apk/debug"
+          mapfile -t APKS < <(find "$APK_DIR" -type f -name '*.apk' -print)
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one freshly built debug APK; found ${#APKS[@]}."
+            printf '%s\n' "${APKS[@]}"
+            exit 1
+          fi
+          APK="${APKS[0]}"
           test -s "$APK"
-          EXPECTED="$EXPECTED_SIGNING_CERT_SHA256"
+
           ACTUAL="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')"
-          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "::error::APK signature mismatch. Artifact will not be uploaded."
-            echo "Expected: $EXPECTED"
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED_SIGNING_CERT_SHA256" ]; then
+            echo "::error::Fresh APK signature mismatch. Artifact will not be uploaded."
+            echo "Expected: $EXPECTED_SIGNING_CERT_SHA256"
             echo "Actual:   $ACTUAL"
             exit 1
           fi
@@ -126,11 +138,15 @@ jobs:
             echo "::error::Unexpected APK package ID. Artifact will not be uploaded."
             exit 1
           }
-          echo "APK signing certificate verified: $ACTUAL"
+
+          mkdir -p "$RUNNER_TEMP/verified"
+          cp "$APK" "$RUNNER_TEMP/verified/chess-overlay.apk"
+          echo "Fresh APK: $APK"
+          echo "Verified signing certificate: $ACTUAL"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ChessOverlayAndroid-debug
-          path: ${{ runner.temp }}/project/work_v3/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/verified/chess-overlay.apk
           if-no-files-found: error
