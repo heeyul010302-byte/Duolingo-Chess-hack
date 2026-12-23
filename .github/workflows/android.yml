@@ -6,7 +6,7 @@ on:
     paths:
       - "ChessOverlayAndroid_0.4_build_candidate.zip"
       - ".github/workflows/android.yml"
-      - ".github/updater/**
+      - ".github/updater/**"
       - "work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt"
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.ref }}
           fetch-depth: 1
 
       - name: Set up Java
