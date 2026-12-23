@@ -12,13 +12,13 @@ jobs:
   build-and-release:
     runs-on: ubuntu-latest
     env:
-      ANDROID_DEBUG_KEYSTORE_BASE64: \${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+      ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
 
     steps:
       - name: Checkout tagged source
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref }}
+          ref: ${{ github.ref }}
           fetch-depth: 1
 
       - name: Set up Java
@@ -64,7 +64,7 @@ jobs:
       - name: Inject updater and release version
         shell: bash
         run: |
-          VERSION_CODE="\${GITHUB_REF_NAME#v}"
+          VERSION_CODE="${GITHUB_REF_NAME#v}"
           if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
             echo "::error::Release tag must be v followed by a numeric versionCode, for example v10."
             exit 1
@@ -77,19 +77,19 @@ jobs:
             "$RUNNER_TEMP/project/work_v3"
 
       - name: Fix Kotlin log viewer error
-        working-directory: \${{ runner.temp }}/project/work_v3
+        working-directory: ${{ runner.temp }}/project/work_v3
         run: |
           sed -i 's/textIsSelectable = true/setTextIsSelectable(true)/g' \
             app/src/main/java/com/example/chessoverlay/LogActivity.kt
 
       - name: Build Stockfish ARM64
-        working-directory: \${{ runner.temp }}/project/work_v3
+        working-directory: ${{ runner.temp }}/project/work_v3
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           bash tools/build_stockfish_arm64.sh
 
       - name: Build signed APK
-        working-directory: \${{ runner.temp }}/project/work_v3
+        working-directory: ${{ runner.temp }}/project/work_v3
         run: |
           gradle --no-daemon :app:assembleDebug
 
@@ -105,11 +105,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: \${{ github.ref_name }}
-          name: Chess Overlay \${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          name: Chess Overlay ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             release/chess-overlay.apk
             release/chess-overlay.apk.sha256
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
