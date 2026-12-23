@@ -6,6 +6,8 @@ on:
     paths:
       - "ChessOverlayAndroid_0.4_build_candidate.zip"
       - ".github/workflows/android.yml"
+      - ".github/updater/**
+      - "work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt"
 
 permissions:
   contents: read
@@ -54,6 +56,13 @@ jobs:
         run: |
           ls -la "$RUNNER_TEMP/project"
           test -d "$RUNNER_TEMP/project/work_v3/app"
+
+      - name: Inject in-app updater into ZIP project
+        run: |
+          cp "$GITHUB_WORKSPACE/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt" \
+            "$RUNNER_TEMP/project/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt"
+          python3 "$GITHUB_WORKSPACE/.github/updater/patch_project.py" \
+            "$RUNNER_TEMP/project/work_v3"
 
       - name: Fix Kotlin log viewer error
         working-directory: ${{ runner.temp }}/project/work_v3
