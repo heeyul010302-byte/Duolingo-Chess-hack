@@ -174,19 +174,29 @@ def patch(root):
 
 '''
         a = replace_once(a, "    private fun dp(value: Int) =", methods + "    private fun dp(value: Int) =", "update methods")
-    # Enlarge and embolden the creator credit on both the splash and home screens.
-    a = replace_once(
-        a,
-        'PremiumUi.text(this, "made by 권희율", 10.5f, PremiumUi.MUTED)',
-        'PremiumUi.text(this, "made by 권희율", 13f, PremiumUi.MUTED, true)',
-        "home-screen creator credit",
-    )
-    a = replace_once(
-        a,
-        'PremiumUi.text(this, "made by 권희율", 11f, PremiumUi.MUTED)',
-        'PremiumUi.text(this, "made by 권희율", 13f, PremiumUi.MUTED, true)',
-        "splash creator credit",
-    )
+    # Enlarge and embolden both creator credits, while remaining safe on reruns.
+    credit_changes = [
+        (
+            'PremiumUi.text(this, "made by 권희율", 10.5f, PremiumUi.MUTED)',
+            'PremiumUi.text(this, "made by 권희율", 13f, PremiumUi.MUTED, true)',
+            "home-screen creator credit",
+        ),
+        (
+            'PremiumUi.text(this, "made by 권희율", 11f, PremiumUi.MUTED)',
+            'PremiumUi.text(this, "made by 권희율", 13f, PremiumUi.MUTED, true)',
+            "splash creator credit",
+        ),
+    ]
+    for old_credit, new_credit, label in credit_changes:
+        if old_credit in a:
+            if a.count(old_credit) != 1:
+                raise RuntimeError(f"{label}: expected exactly one source anchor")
+            a = a.replace(old_credit, new_credit, 1)
+        elif new_credit not in a:
+            raise RuntimeError(f"{label}: source anchor not found")
+    expected_credit = 'PremiumUi.text(this, "made by 권희율", 13f, PremiumUi.MUTED, true)'
+    if a.count(expected_credit) != 2:
+        raise RuntimeError("Creator credit patch did not update both screens")
     a = a.replace("KNIGHT CHESS ASSISTANT  ·  v0.8", "KNIGHT CHESS ASSISTANT  ·  v0.9", 1)
     main.write_text(a)
 
