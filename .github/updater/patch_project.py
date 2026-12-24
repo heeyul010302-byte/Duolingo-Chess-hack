@@ -174,6 +174,19 @@ def patch(root):
 
 '''
         a = replace_once(a, "    private fun dp(value: Int) =", methods + "    private fun dp(value: Int) =", "update methods")
+    # Enlarge and embolden the creator credit on both the splash and home screens.
+    a = replace_once(
+        a,
+        'PremiumUi.text(this, "made by 권희율", 10.5f, PremiumUi.MUTED)',
+        'PremiumUi.text(this, "made by 권희율", 13f, PremiumUi.MUTED, true)',
+        "home-screen creator credit",
+    )
+    a = replace_once(
+        a,
+        'PremiumUi.text(this, "made by 권희율", 11f, PremiumUi.MUTED)',
+        'PremiumUi.text(this, "made by 권희율", 13f, PremiumUi.MUTED, true)',
+        "splash creator credit",
+    )
     a = a.replace("KNIGHT CHESS ASSISTANT  ·  v0.8", "KNIGHT CHESS ASSISTANT  ·  v0.9", 1)
     main.write_text(a)
 
