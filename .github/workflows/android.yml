@@ -129,6 +129,8 @@ jobs:
             "$RUNNER_TEMP/project/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt"
           python3 "$GITHUB_WORKSPACE/.github/updater/patch_project.py" \
             "$RUNNER_TEMP/project/work_v3"
+          python3 "$GITHUB_WORKSPACE/.github/updater/patch_chesscom.py" \
+            "$RUNNER_TEMP/project/work_v3"
 
       - name: Fix Kotlin log viewer error
         working-directory: ${{ runner.temp }}/project/work_v3
