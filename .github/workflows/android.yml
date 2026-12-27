@@ -127,6 +127,8 @@ jobs:
         run: |
           cp "$GITHUB_WORKSPACE/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt" \
             "$RUNNER_TEMP/project/work_v3/app/src/main/java/com/example/chessoverlay/AppUpdater.kt"
+          export APP_VERSION_CODE="15"
+          export APP_VERSION_NAME="v15"
           python3 "$GITHUB_WORKSPACE/.github/updater/patch_project.py" \
             "$RUNNER_TEMP/project/work_v3"
           python3 "$GITHUB_WORKSPACE/.github/updater/patch_chesscom.py" \
